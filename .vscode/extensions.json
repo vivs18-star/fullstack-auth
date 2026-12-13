@@ -1,0 +1,11 @@
+{
+  "recommendations": [
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "usernamehw.errorlens",
+    "christian-kohler.path-intellisense",
+    "ms-azuretools.vscode-docker",
+    "firsttris.vscode-jest-runner",
+    "github.copilot"
+  ]
+}
