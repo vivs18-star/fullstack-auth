@@ -45,7 +45,14 @@ function formatErrorMessage(body: ApiErrorBody | null, fallback: string): string
   return body.message;
 }
 
-const SKIP_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh'];
+const SKIP_REFRESH_PATHS = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/refresh',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+  '/auth/verify-email',
+];
 
 export async function apiRequest<T>(
   path: string,

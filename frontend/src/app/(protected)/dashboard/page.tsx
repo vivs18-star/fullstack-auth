@@ -1,79 +1,114 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import { useAuthStore } from '@/store/auth-store';
 
 export default function DashboardPage() {
   const user = useAuthStore((s) => s.user);
+  const resendVerification = useAuthStore((s) => s.resendVerification);
+
+  const [resendStatus, setResendStatus] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+
+  const handleResend = async () => {
+    setResending(true);
+    setResendStatus(null);
+    const msg = await resendVerification();
+    setResendStatus(msg ?? 'Could not resend verification link.');
+    setResending(false);
+  };
 
   return (
-    <div className="page-stack">
-      <section className="welcome-panel">
-        <div className="welcome-copy">
-          <span className="eyebrow">
-            <span className="eyebrow-dot" />
-            Your workspace
-          </span>
-          <h1>Good to see you, {user?.name}.</h1>
+    <div>
+      {!user?.isEmailVerified && (
+        <div
+          className="card"
+          style={{
+            marginBottom: '1.25rem',
+            borderColor: '#f59e0b',
+            background: '#fffbeb',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '1rem',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <strong style={{ color: '#92400e' }}>
+                Email Not Verified — Limited Access Active
+              </strong>
+              <p className="muted" style={{ marginTop: '0.2rem' }}>
+                Verify your email via the link logged in the backend console to
+                unlock all account features.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleResend}
+              disabled={resending}
+            >
+              {resending ? 'Sending...' : 'Resend Verification Link'}
+            </button>
+          </div>
+          {resendStatus && (
+            <p
+              style={{
+                marginTop: '0.65rem',
+                fontSize: '0.88rem',
+                color: '#92400e',
+              }}
+            >
+              {resendStatus}
+            </p>
+          )}
+        </div>
+      )}
+
+      <div className="card">
+        <div className="brand-pill">Authenticated Dashboard</div>
+        <h1>Welcome back, {user?.name}</h1>
+        <p className="muted">
+          Your session is protected with httpOnly JWT cookies, database-backed
+          refresh rotation, and role-based access control.
+        </p>
+      </div>
+
+      <div className="grid">
+        <div className="card">
+          <div className="stat-label">Profile &amp; Account</div>
+          <div className="stat-value">{user?.email}</div>
           <p className="muted">
-            Your account is ready. Jump back into your profile or explore the
-            features available to you.
+            View your name, email, verification status, and account creation date.
           </p>
-          <div className="welcome-actions">
+          <div style={{ marginTop: '1rem' }}>
             <Link href="/profile" className="btn btn-primary">
-              View your profile
+              Open Profile
             </Link>
-            {user?.role === 'ADMIN' && (
-              <Link href="/admin/users" className="btn btn-secondary">
-                Open user directory
-              </Link>
-            )}
-          </div>
-        </div>
-        <div className="welcome-art" aria-hidden="true">
-          {user?.name.charAt(0) || 'A'}
-        </div>
-      </section>
-
-      <section className="page-stack">
-        <div className="section-heading">
-          <div>
-            <h2>Your account</h2>
-            <p className="muted">Manage your details and access.</p>
           </div>
         </div>
 
-        <div className="grid">
-          <article className="card feature-card">
-            <span className="feature-icon" aria-hidden="true">01</span>
-            <h2>Your profile</h2>
-            <p className="muted">
-              Review your account details, role, and when you joined.
-            </p>
-            <Link href="/profile" className="btn btn-secondary">
-              View profile
+        <div className="card">
+          <div className="stat-label">Role-Based Access</div>
+          <div className="stat-value">Role: {user?.role}</div>
+          <p className="muted">
+            {user?.role === 'ADMIN'
+              ? 'Manage user status, verification links, and access across the system.'
+              : 'Admin users can manage accounts in the user directory.'}
+          </p>
+          <div style={{ marginTop: '1rem' }}>
+            <Link href="/admin/users" className="btn btn-secondary">
+              {user?.role === 'ADMIN' ? 'Manage Users' : 'Try Admin Directory'}
             </Link>
-          </article>
-
-          <article className="card feature-card">
-            <span className="feature-icon" aria-hidden="true">02</span>
-            <h2>Account access</h2>
-            <p className="muted">
-              You&apos;re signed in as a <strong>{user?.role}</strong> account.
-              {user?.role === 'ADMIN'
-                ? ' You can access the user directory.'
-                : ' Your account is protected by role-based access.'}
-            </p>
-            {user?.role === 'ADMIN' ? (
-              <Link href="/admin/users" className="btn btn-secondary">
-                Open user directory
-              </Link>
-            ) : (
-              <span className="role-pill">MEMBER ACCESS</span>
-            )}
-          </article>
+          </div>
         </div>
-      </section>
+      </div>
     </div>
   );
 }

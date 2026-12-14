@@ -14,6 +14,10 @@ interface AuthState {
   login: (email: string, password: string) => Promise<boolean>;
   register: (name: string, email: string, password: string) => Promise<boolean>;
   logout: () => Promise<void>;
+  verifyEmail: (token: string) => Promise<boolean>;
+  resendVerification: () => Promise<string | null>;
+  forgotPassword: (email: string) => Promise<string | null>;
+  resetPassword: (token: string, newPassword: string) => Promise<boolean>;
   clearError: () => void;
 }
 
@@ -105,6 +109,84 @@ export const useAuthStore = create<AuthState>((set) => ({
         isInitialized: true,
         error: null,
       });
+    }
+  },
+
+  verifyEmail: async (token) => {
+    set({ isLoading: true, error: null });
+    try {
+      const data = await apiRequest<{ user: UserProfile }>('/auth/verify-email', {
+        method: 'POST',
+        body: JSON.stringify({ token }),
+      });
+      set((state) => ({
+        user: state.user ? data.user : state.user,
+        isLoading: false,
+        error: null,
+      }));
+      return true;
+    } catch (err) {
+      const message =
+        err instanceof ApiError ? err.message : 'Email verification failed';
+      set({ isLoading: false, error: message });
+      return false;
+    }
+  },
+
+  resendVerification: async () => {
+    set({ error: null });
+    try {
+      const data = await apiRequest<{ message: string }>(
+        '/auth/resend-verification',
+        { method: 'POST' },
+      );
+      return data.message;
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to resend verification link';
+      set({ error: message });
+      return null;
+    }
+  },
+
+  forgotPassword: async (email) => {
+    set({ isLoading: true, error: null });
+    try {
+      const data = await apiRequest<{ message: string }>(
+        '/auth/forgot-password',
+        {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        },
+      );
+      set({ isLoading: false, error: null });
+      return data.message;
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to process password reset request';
+      set({ isLoading: false, error: message });
+      return null;
+    }
+  },
+
+  resetPassword: async (token, newPassword) => {
+    set({ isLoading: true, error: null });
+    try {
+      await apiRequest('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ token, newPassword }),
+      });
+      set({ isLoading: false, error: null });
+      return true;
+    } catch (err) {
+      const message =
+        err instanceof ApiError ? err.message : 'Unable to reset password';
+      set({ isLoading: false, error: message });
+      return false;
     }
   },
 }));

@@ -21,4 +21,26 @@ export class TypeOrmUsersRepository implements IUsersRepository {
       order: { createdAt: 'DESC' },
     });
   }
+
+  async updateIsActive(
+    id: string,
+    isActive: boolean,
+  ): Promise<UserRecord | null> {
+    const existing = await this.findById(id);
+    if (!existing) {
+      return null;
+    }
+    await this.usersRepository.update({ id }, { isActive });
+    return this.findById(id);
+  }
+
+  async softDeleteById(id: string): Promise<boolean> {
+    const existing = await this.findById(id);
+    if (!existing) {
+      return false;
+    }
+    await this.usersRepository.update({ id }, { isActive: false });
+    await this.usersRepository.softDelete({ id });
+    return true;
+  }
 }

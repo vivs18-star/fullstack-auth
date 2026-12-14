@@ -4,6 +4,14 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/auth-store';
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -20,9 +28,10 @@ export function Navbar() {
     <header className="navbar">
       <div className="navbar-inner">
         <Link href="/dashboard" className="brand">
-          <span className="brand-mark">A</span>
-          AuthSystem
+          <span className="brand-dot" />
+          <span>AuthSystem</span>
         </Link>
+
         <nav className="nav-links">
           <Link
             href="/dashboard"
@@ -47,15 +56,18 @@ export function Navbar() {
             </Link>
           )}
         </nav>
+
         <div className="nav-right">
           {user && (
             <div className="user-chip">
-              <span className="user-avatar" aria-hidden="true">
-                {user.name.charAt(0)}
-              </span>
-              <span className="user-chip-copy">
-                <strong>{user.name}</strong>
-                <span>{user.role === 'ADMIN' ? 'Administrator' : 'Member'}</span>
+              <span className="avatar">{getInitials(user.name)}</span>
+              <span>{user.name}</span>
+              <span
+                className={`role-badge ${
+                  user.role === 'ADMIN' ? 'role-admin' : 'role-user'
+                }`}
+              >
+                {user.role}
               </span>
             </div>
           )}
@@ -64,7 +76,6 @@ export function Navbar() {
             onClick={handleLogout}
             disabled={isLoading}
             className="btn btn-secondary"
-            aria-label="Log out of your account"
           >
             {isLoading ? 'Signing out...' : 'Logout'}
           </button>

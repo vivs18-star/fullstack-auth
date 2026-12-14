@@ -10,7 +10,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   const isInitialized = useAuthStore((s) => s.isInitialized);
   const isLoading = useAuthStore((s) => s.isLoading);
   const fetchMe = useAuthStore((s) => s.fetchMe);
-  
+
   useEffect(() => {
     if (!isInitialized) {
       void fetchMe();
@@ -25,9 +25,9 @@ export function AuthGuard({ children }: { children: ReactNode }) {
 
   if (!isInitialized || isLoading || !user) {
     return (
-      <div className="loading-screen">
-        <div className="loading-card">
-          <span className="spinner" aria-hidden="true" />
+      <div className="center-screen">
+        <div className="card auth-card" style={{ textAlign: 'center' }}>
+          <div className="spinner-dark" />
           <p className="muted">Verifying your session...</p>
         </div>
       </div>

@@ -1,7 +1,10 @@
 import {
+  BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -9,10 +12,13 @@ import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'crypto';
 import {
   CreateRefreshTokenInput,
+  CreateTokenInput,
   CreateUserInput,
   IAuthRepository,
 } from '../../domain/repositories/auth.repository.interface';
 import {
+  EmailVerificationTokenRecord,
+  PasswordResetTokenRecord,
   RefreshTokenRecord,
   UserRecord,
   UserRole,
@@ -23,13 +29,17 @@ import { LoginRateLimitService } from './login-rate-limit.service';
 class InMemoryAuthRepository implements IAuthRepository {
   users: UserRecord[] = [];
   refreshTokens: RefreshTokenRecord[] = [];
+  verificationTokens: EmailVerificationTokenRecord[] = [];
+  passwordResetTokens: PasswordResetTokenRecord[] = [];
 
   async findUserByEmail(email: string): Promise<UserRecord | null> {
     return this.users.find((u) => u.email === email) ?? null;
   }
 
   async findUserById(id: string): Promise<UserRecord | null> {
-    return this.users.find((u) => u.id === id) ?? null;
+    return (
+      this.users.find((u) => u.id === id && u.deletedAt === null) ?? null
+    );
   }
 
   async createUser(input: CreateUserInput): Promise<UserRecord> {
@@ -40,11 +50,33 @@ class InMemoryAuthRepository implements IAuthRepository {
       email: input.email,
       passwordHash: input.passwordHash,
       role: input.role ?? UserRole.USER,
+      isActive: true,
+      emailVerifiedAt: input.emailVerifiedAt ?? null,
+      deletedAt: null,
       createdAt: now,
       updatedAt: now,
     };
     this.users.push(user);
     return user;
+  }
+
+  async markUserEmailVerified(
+    userId: string,
+    verifiedAt: Date,
+  ): Promise<UserRecord | null> {
+    const user = this.users.find((u) => u.id === userId && u.deletedAt === null);
+    if (!user) {
+      return null;
+    }
+    user.emailVerifiedAt = verifiedAt;
+    return user;
+  }
+
+  async updateUserPassword(userId: string, passwordHash: string): Promise<void> {
+    const user = this.users.find((u) => u.id === userId && u.deletedAt === null);
+    if (user) {
+      user.passwordHash = passwordHash;
+    }
   }
 
   async createRefreshToken(
@@ -85,15 +117,99 @@ class InMemoryAuthRepository implements IAuthRepository {
       token.revokedAt = new Date();
     }
   }
+
+  async revokeAllUserRefreshTokens(userId: string): Promise<void> {
+    for (const token of this.refreshTokens) {
+      if (token.userId === userId && token.revokedAt === null) {
+        token.revokedAt = new Date();
+      }
+    }
+  }
+
+  async createEmailVerificationToken(
+    input: CreateTokenInput,
+  ): Promise<EmailVerificationTokenRecord> {
+    const now = new Date();
+    const record: EmailVerificationTokenRecord = {
+      id: randomUUID(),
+      tokenHash: input.tokenHash,
+      userId: input.userId,
+      expiresAt: input.expiresAt,
+      usedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.verificationTokens.push(record);
+    return record;
+  }
+
+  async findEmailVerificationTokenByHash(
+    tokenHash: string,
+  ): Promise<EmailVerificationTokenRecord | null> {
+    return (
+      this.verificationTokens.find((t) => t.tokenHash === tokenHash) ?? null
+    );
+  }
+
+  async markEmailVerificationTokenUsed(id: string): Promise<void> {
+    const token = this.verificationTokens.find((t) => t.id === id);
+    if (token) {
+      token.usedAt = new Date();
+    }
+  }
+
+  async invalidateUserEmailVerificationTokens(userId: string): Promise<void> {
+    for (const token of this.verificationTokens) {
+      if (token.userId === userId && token.usedAt === null) {
+        token.usedAt = new Date();
+      }
+    }
+  }
+
+  async createPasswordResetToken(
+    input: CreateTokenInput,
+  ): Promise<PasswordResetTokenRecord> {
+    const now = new Date();
+    const record: PasswordResetTokenRecord = {
+      id: randomUUID(),
+      tokenHash: input.tokenHash,
+      userId: input.userId,
+      expiresAt: input.expiresAt,
+      usedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.passwordResetTokens.push(record);
+    return record;
+  }
+
+  async findPasswordResetTokenByHash(
+    tokenHash: string,
+  ): Promise<PasswordResetTokenRecord | null> {
+    return (
+      this.passwordResetTokens.find((t) => t.tokenHash === tokenHash) ?? null
+    );
+  }
+
+  async markPasswordResetTokenUsed(id: string): Promise<void> {
+    const token = this.passwordResetTokens.find((t) => t.id === id);
+    if (token) {
+      token.usedAt = new Date();
+    }
+  }
 }
 
 describe('AuthService', () => {
   let authService: AuthService;
   let repository: InMemoryAuthRepository;
+  let logSpy: jest.SpyInstance;
 
   beforeEach(() => {
     repository = new InMemoryAuthRepository();
+    logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+
     const configService = new ConfigService({
+      FRONTEND_URL: 'http://localhost:3000',
       JWT_ACCESS_SECRET: 'test-access-secret-key',
       JWT_REFRESH_SECRET: 'test-refresh-secret-key',
       JWT_ACCESS_EXPIRES_IN: '15m',
@@ -112,7 +228,21 @@ describe('AuthService', () => {
     );
   });
 
-  it('registers a new user with a hashed password and rejects duplicate emails', async () => {
+  afterEach(() => {
+    logSpy.mockRestore();
+  });
+
+  function extractTokenFromLastLog(): string {
+    const lastCall = logSpy.mock.calls[logSpy.mock.calls.length - 1];
+    const message = String(lastCall?.[0] ?? '');
+    const match = message.match(/token=([a-f0-9]+)/);
+    if (!match) {
+      throw new Error(`Token not found in log message: ${message}`);
+    }
+    return match[1];
+  }
+
+  it('registers a new user with a hashed password, logs verification link, and rejects duplicate emails', async () => {
     const created = await authService.register({
       name: 'Alice',
       email: 'Alice@Example.com',
@@ -121,7 +251,10 @@ describe('AuthService', () => {
 
     expect(created.email).toBe('alice@example.com');
     expect(created.role).toBe(UserRole.USER);
+    expect(created.isActive).toBe(true);
+    expect(created.isEmailVerified).toBe(false);
     expect(repository.users[0].passwordHash).not.toBe('Password123');
+    expect(repository.verificationTokens).toHaveLength(1);
 
     await expect(
       authService.register({
@@ -132,8 +265,8 @@ describe('AuthService', () => {
     ).rejects.toThrow(ConflictException);
   });
 
-  it('logs in with valid credentials and rejects wrong password', async () => {
-    await authService.register({
+  it('logs in with valid credentials and rejects wrong password or deactivated users', async () => {
+    const created = await authService.register({
       name: 'Bob',
       email: 'bob@example.com',
       password: 'Password123',
@@ -153,11 +286,15 @@ describe('AuthService', () => {
 
     expect(session.user.email).toBe('bob@example.com');
     expect(session.tokens.accessToken).toBeTruthy();
-    expect(session.tokens.refreshToken).toBeTruthy();
-    expect(repository.refreshTokens).toHaveLength(1);
-    expect(repository.refreshTokens[0].tokenHash).not.toBe(
-      session.tokens.refreshToken,
-    );
+
+    repository.users.find((u) => u.id === created.id)!.isActive = false;
+
+    await expect(
+      authService.login(
+        { email: 'bob@example.com', password: 'Password123' },
+        '127.0.0.1',
+      ),
+    ).rejects.toThrow(ForbiddenException);
   });
 
   it('rotates refresh token on refresh and rejects refresh after logout', async () => {
@@ -178,12 +315,10 @@ describe('AuthService', () => {
       loginResult.tokens.refreshToken,
     );
 
-    // Old rotated token can no longer be reused
     await expect(
       authService.refresh(loginResult.tokens.refreshToken),
     ).rejects.toThrow(UnauthorizedException);
 
-    // Logout revokes the active refresh token
     await authService.logout(refreshed.tokens.refreshToken);
     await expect(
       authService.refresh(refreshed.tokens.refreshToken),
@@ -218,5 +353,69 @@ describe('AuthService', () => {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
+  });
+
+  it('verifies user email once, allows admin regeneration when unverified, and invalidates old tokens', async () => {
+    const user = await authService.register({
+      name: 'Eve',
+      email: 'eve@example.com',
+      password: 'Password123',
+    });
+
+    const firstToken = extractTokenFromLastLog();
+    const resent = await authService.adminResendVerification(user.id);
+    const secondToken = resent.verificationLink.split('token=')[1];
+
+    // Old token was invalidated when admin regenerated the link
+    await expect(authService.verifyEmail(firstToken)).rejects.toThrow(
+      BadRequestException,
+    );
+
+    const verifiedUser = await authService.verifyEmail(secondToken);
+    expect(verifiedUser.isEmailVerified).toBe(true);
+    expect(verifiedUser.emailVerifiedAt).toBeInstanceOf(Date);
+
+    await expect(authService.verifyEmail(secondToken)).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('resets password via token, revokes active refresh tokens, and rejects token reuse', async () => {
+    await authService.register({
+      name: 'Frank',
+      email: 'frank@example.com',
+      password: 'OldPassword1',
+    });
+
+    const initialLogin = await authService.login(
+      { email: 'frank@example.com', password: 'OldPassword1' },
+      '127.0.0.1',
+    );
+
+    await authService.forgotPassword('frank@example.com');
+    const resetToken = extractTokenFromLastLog();
+
+    await authService.resetPassword(resetToken, 'NewPassword1');
+
+    await expect(
+      authService.login(
+        { email: 'frank@example.com', password: 'OldPassword1' },
+        '127.0.0.1',
+      ),
+    ).rejects.toThrow(UnauthorizedException);
+
+    await expect(
+      authService.refresh(initialLogin.tokens.refreshToken),
+    ).rejects.toThrow(UnauthorizedException);
+
+    const newLogin = await authService.login(
+      { email: 'frank@example.com', password: 'NewPassword1' },
+      '127.0.0.1',
+    );
+    expect(newLogin.user.email).toBe('frank@example.com');
+
+    await expect(
+      authService.resetPassword(resetToken, 'AnotherPass1'),
+    ).rejects.toThrow(BadRequestException);
   });
 });

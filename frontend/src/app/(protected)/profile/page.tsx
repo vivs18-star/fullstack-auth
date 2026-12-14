@@ -2,6 +2,14 @@
 
 import { useAuthStore } from '@/store/auth-store';
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export default function ProfilePage() {
   const user = useAuthStore((s) => s.user);
 
@@ -12,48 +20,57 @@ export default function ProfilePage() {
   const formattedDate = new Date(user.createdAt).toLocaleString();
 
   return (
-    <div className="page-stack">
-      <div className="page-heading">
+    <div className="card" style={{ maxWidth: 680 }}>
+      <div className="profile-header">
+        <div className="avatar avatar-lg">{getInitials(user.name)}</div>
         <div>
-          <span className="eyebrow">Your account</span>
-          <h1 style={{ marginTop: '0.45rem' }}>Profile</h1>
-          <p className="muted">Your account details in one place.</p>
+          <h1 style={{ marginBottom: '0.2rem' }}>{user.name}</h1>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span
+              className={`role-badge ${
+                user.role === 'ADMIN' ? 'role-admin' : 'role-user'
+              }`}
+            >
+              {user.role}
+            </span>
+            <span
+              className={`role-badge ${
+                user.isEmailVerified ? 'alert-success' : 'alert-error'
+              }`}
+              style={{ marginTop: 0, padding: '0.2rem 0.55rem', borderRadius: 999 }}
+            >
+              {user.isEmailVerified ? 'Email Verified' : 'Email Unverified'}
+            </span>
+          </div>
         </div>
       </div>
 
-      <section className="card profile-card">
-        <div className="profile-banner">
-          <span className="user-avatar" aria-hidden="true">
-            {user.name.charAt(0)}
-          </span>
-          <div>
-            <h2>{user.name}</h2>
-            <p>{user.email}</p>
-          </div>
-          <span className={`role-pill${user.role === 'ADMIN' ? ' admin-role' : ''}`} style={{ marginLeft: 'auto' }}>
-            {user.role}
-          </span>
+      <div className="detail-list">
+        <div className="detail-row">
+          <span className="muted">Full Name</span>
+          <strong>{user.name}</strong>
         </div>
-
-        <div className="detail-list">
-          <div className="detail-row">
-            <span className="muted">Full name</span>
-            <strong>{user.name}</strong>
-          </div>
-          <div className="detail-row">
-            <span className="muted">Email address</span>
-            <strong>{user.email}</strong>
-          </div>
-          <div className="detail-row">
-            <span className="muted">Account type</span>
-            <strong>{user.role === 'ADMIN' ? 'Administrator' : 'Member'}</strong>
-          </div>
-          <div className="detail-row">
-            <span className="muted">Member since</span>
-            <strong>{formattedDate}</strong>
-          </div>
+        <div className="detail-row">
+          <span className="muted">Email Address</span>
+          <strong>{user.email}</strong>
         </div>
-      </section>
+        <div className="detail-row">
+          <span className="muted">Role</span>
+          <strong>{user.role}</strong>
+        </div>
+        <div className="detail-row">
+          <span className="muted">Email Status</span>
+          <strong>
+            {user.isEmailVerified && user.emailVerifiedAt
+              ? `Verified on ${new Date(user.emailVerifiedAt).toLocaleString()}`
+              : 'Pending Verification'}
+          </strong>
+        </div>
+        <div className="detail-row">
+          <span className="muted">Account Created</span>
+          <strong>{formattedDate}</strong>
+        </div>
+      </div>
     </div>
   );
 }

@@ -33,11 +33,18 @@ async function seed() {
         email: account.email,
         passwordHash,
         role: account.role,
+        emailVerifiedAt: new Date(),
       });
       await userRepo.save(user);
       console.log(`Seeded ${account.role} account: ${account.email}`);
     } else {
-      console.log(`Account already exists: ${account.email}`);
+      if (!existing.emailVerifiedAt) {
+        existing.emailVerifiedAt = new Date();
+        await userRepo.save(existing);
+        console.log(`Verified existing seeded account: ${account.email}`);
+      } else {
+        console.log(`Account already exists: ${account.email}`);
+      }
     }
   }
 

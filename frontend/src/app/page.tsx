@@ -3,50 +3,60 @@ import Link from 'next/link';
 export default function HomePage() {
   return (
     <main className="center-screen">
-      <section className="landing-shell">
-        <div className="landing-copy">
-          <Link href="/" className="brand">
-            <span className="brand-mark">A</span>
-            AuthSystem
-          </Link>
-          <div style={{ marginTop: '2.5rem' }}>
-            <span className="eyebrow">
-              <span className="eyebrow-dot" />
-              Secure by design
+      <div className="card hero-card">
+        <div className="brand-pill">Full-Stack Authentication System</div>
+        <h1>Secure Session &amp; Role-Based Access</h1>
+        <p className="muted">
+          Built with Next.js App Router, Zustand, httpOnly JWT cookies, NestJS,
+          TypeORM, and PostgreSQL.
+        </p>
+
+        <div className="feature-grid">
+          <div className="feature-item">
+            <strong>httpOnly Cookies</strong>
+            <span className="muted">
+              15m access + 7d rotating refresh tokens stored safely off localStorage.
             </span>
-            <h1>One secure place for your account.</h1>
-            <p className="muted">
-              A simple, secure way to access your profile and manage your
-              account. Sign in to pick up where you left off.
-            </p>
-            <div className="landing-actions">
-              <Link href="/login" className="btn btn-primary">
-                Sign in to your account
-              </Link>
-              <Link href="/register" className="btn btn-secondary">
-                Create an account
-              </Link>
-            </div>
-            <p className="landing-note">
-              Protected sessions · Secure account access · Role-based features
-            </p>
+          </div>
+          <div className="feature-item">
+            <strong>Role-Based Access</strong>
+            <span className="muted">
+              ADMIN and USER roles enforced by NestJS guards and Next.js routes.
+            </span>
+          </div>
+          <div className="feature-item">
+            <strong>Brute-Force Protection</strong>
+            <span className="muted">
+              Login rate limiting blocks repeated failed sign-in attempts.
+            </span>
+          </div>
+          <div className="feature-item">
+            <strong>Transparent Refresh</strong>
+            <span className="muted">
+              Automatic session renewal on expired access tokens without re-login.
+            </span>
           </div>
         </div>
 
-        <div className="landing-visual" aria-hidden="true">
-          <div className="landing-orbit">
-            <span className="brand-mark">A</span>
-          </div>
-          <div className="landing-floating-card top">
-            <span className="landing-status-dot" />
-            Private session
-          </div>
-          <div className="landing-floating-card bottom">
-            <span className="user-avatar">U</span>
-            Your account, protected
-          </div>
+        <div
+          style={{
+            display: 'flex',
+            gap: '0.75rem',
+            marginTop: '1.75rem',
+            flexWrap: 'wrap',
+          }}
+        >
+          <Link href="/login" className="btn btn-primary">
+            Sign In
+          </Link>
+          <Link href="/register" className="btn btn-secondary">
+            Create Account
+          </Link>
+          <Link href="/dashboard" className="btn btn-secondary">
+            Open Dashboard
+          </Link>
         </div>
-      </section>
+      </div>
     </main>
   );
 }
