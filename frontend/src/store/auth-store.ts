@@ -14,8 +14,8 @@ interface AuthState {
   login: (email: string, password: string) => Promise<boolean>;
   register: (name: string, email: string, password: string) => Promise<boolean>;
   logout: () => Promise<void>;
-  verifyEmail: (token: string) => Promise<boolean>;
-  resendVerification: () => Promise<string | null>;
+  verifyEmail: (email: string, otp: string) => Promise<boolean>;
+  resendVerification: (email: string) => Promise<string | null>;
   forgotPassword: (email: string) => Promise<string | null>;
   resetPassword: (token: string, newPassword: string) => Promise<boolean>;
   clearError: () => void;
@@ -112,12 +112,12 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 
-  verifyEmail: async (token) => {
+  verifyEmail: async (email, otp) => {
     set({ isLoading: true, error: null });
     try {
       const data = await apiRequest<{ user: UserProfile }>('/auth/verify-email', {
         method: 'POST',
-        body: JSON.stringify({ token }),
+        body: JSON.stringify({ email, otp }),
       });
       set((state) => ({
         user: state.user ? data.user : state.user,
@@ -133,19 +133,22 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 
-  resendVerification: async () => {
+  resendVerification: async (email) => {
     set({ error: null });
     try {
       const data = await apiRequest<{ message: string }>(
         '/auth/resend-verification',
-        { method: 'POST' },
+        {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        },
       );
       return data.message;
     } catch (err) {
       const message =
         err instanceof ApiError
           ? err.message
-          : 'Unable to resend verification link';
+          : 'Unable to resend verification OTP';
       set({ error: message });
       return null;
     }

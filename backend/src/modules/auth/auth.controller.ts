@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   HttpCode,
@@ -6,24 +7,16 @@ import {
   Post,
   Req,
   Res,
-  UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { JwtPayload } from '../../domain/types/auth.types';
 import { AuthService } from './auth.service';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh.dto';
 import { RegisterDto } from './dto/register.dto';
+import { ResendVerificationDto } from './dto/resend-verification.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
 import {
@@ -45,7 +38,7 @@ export class AuthController {
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: 'Register a new user account and log a mock verification link',
+    summary: 'Register a new user account and log a 6-digit verification OTP',
   })
   @ApiResponse({ status: 201, description: 'User registered successfully' })
   @ApiResponse({ status: 409, description: 'Email already in use' })
@@ -54,7 +47,7 @@ export class AuthController {
     const user = await this.authService.register(dto);
     return {
       message:
-        'Registration successful. Check the server console for your verification link.',
+        'Registration successful. Enter the 6-digit OTP logged in the server console to verify your account.',
       user,
     };
   }
@@ -130,11 +123,12 @@ export class AuthController {
 
   @Post('verify-email')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Verify user email address using token' })
+  @ApiOperation({ summary: 'Verify user email address using 6-digit OTP' })
   @ApiResponse({ status: 200, description: 'Email verified successfully' })
-  @ApiResponse({ status: 400, description: 'Invalid or expired verification token' })
+  @ApiResponse({ status: 400, description: 'Invalid or expired verification OTP' })
+  @ApiResponse({ status: 422, description: 'Validation error' })
   async verifyEmail(@Body() dto: VerifyEmailDto) {
-    const user = await this.authService.verifyEmail(dto.token);
+    const user = await this.authService.verifyEmail(dto.email, dto.otp);
     return {
       message: 'Email verified successfully',
       user,
@@ -142,18 +136,18 @@ export class AuthController {
   }
 
   @Post('resend-verification')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Resend mocked email verification link' })
-  @ApiResponse({ status: 200, description: 'Verification link logged' })
-  @ApiResponse({ status: 400, description: 'Email already verified' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async resendVerification(@CurrentUser() currentUser: JwtPayload) {
-    await this.authService.resendVerification(currentUser.sub);
+  @ApiOperation({ summary: 'Resend mocked 6-digit email verification OTP' })
+  @ApiResponse({ status: 200, description: 'Verification OTP logged' })
+  @ApiResponse({ status: 400, description: 'Email missing or already verified' })
+  async resendVerification(@Body() dto: ResendVerificationDto) {
+    if (!dto.email) {
+      throw new BadRequestException('Email address is required');
+    }
+    await this.authService.resendVerificationByEmail(dto.email);
     return {
       message:
-        'Verification link generated. Check the server console for the link.',
+        'Verification OTP generated. Check the server console for your 6-digit code.',
     };
   }
 

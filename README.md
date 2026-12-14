@@ -17,8 +17,8 @@ A clean, production-minded user authentication system built with **Next.js (App 
 
 ### Bonus Features Included
 - **Email Verification (`POST /api/v1/auth/verify-email`, `POST /api/v1/auth/resend-verification`)**:
-  - Registration generates a 24h verification token (SHA-256 hashed in `email_verification_tokens`) and logs a mocked verification link (`http://localhost:3000/verify-email?token=...`) to the NestJS server console.
-  - Unverified accounts have limited access: `VerifiedEmailGuard` returns `403 Forbidden` on verified-only endpoints (`GET /api/v1/users/verified-workspace`, `GET /api/v1/users`).
+  - Registration generates a 6-digit OTP (10-minute expiry, SHA-256 hashed in `email_verification_tokens`), logs it to the NestJS server console (`[MOCK EMAIL] Verification OTP ...`), and redirects to `/verify-email` to enter the OTP.
+  - Unverified accounts have limited access: `VerifiedEmailGuard` returns `403 Forbidden` on verified-only endpoints (`GET /api/v1/users` and admin management routes).
 - **Password Reset Flow (`POST /api/v1/auth/forgot-password`, `POST /api/v1/auth/reset-password`)**:
   - Generates a 1h single-use token (SHA-256 hashed in `password_reset_tokens`) and logs the reset link (`http://localhost:3000/reset-password?token=...`) to the NestJS server console without revealing account existence.
   - Resetting a password hashes the new password and revokes all active refresh tokens for that user.
@@ -83,8 +83,8 @@ Requires **Node.js 20+** and **PostgreSQL 14+**.
    npm run dev
    ```
 
-4. **Mocked Email Links (Verification & Password Reset):**
-   - After registering or submitting `/forgot-password`, check the **backend terminal output** (`[MOCK EMAIL] ...`) for the clickable `http://localhost:3000/verify-email?token=...` or `http://localhost:3000/reset-password?token=...` link.
+4. **Mocked Email OTP & Reset Links:**
+   - After registering (redirected to `/verify-email`) or submitting `/forgot-password`, check the **backend terminal output** (`[MOCK EMAIL] ...`) for the 6-digit verification OTP or password reset link.
 
 ---
 

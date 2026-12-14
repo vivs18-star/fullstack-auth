@@ -41,22 +41,6 @@ export class UsersController {
     return { user };
   }
 
-  @Get('verified-workspace')
-  @UseGuards(VerifiedEmailGuard)
-  @ApiOperation({
-    summary: 'Verified-only workspace check (limited access for unverified users)',
-  })
-  @ApiResponse({ status: 200, description: 'Access granted for verified email' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  @ApiResponse({ status: 403, description: 'Email verification required or account deactivated' })
-  getVerifiedWorkspace(@CurrentUser() currentUser: JwtPayload) {
-    return {
-      message: 'Verified workspace access granted.',
-      email: currentUser.email,
-      checkedAt: new Date().toISOString(),
-    };
-  }
-
   @Get()
   @UseGuards(VerifiedEmailGuard)
   @Roles(UserRole.ADMIN)
@@ -97,18 +81,18 @@ export class UsersController {
   @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Regenerate and reshare email verification link for an unverified user (ADMIN only)',
+    summary: 'Regenerate and reshare 6-digit email verification OTP for an unverified user (ADMIN only)',
   })
-  @ApiResponse({ status: 200, description: 'New verification link generated and logged' })
+  @ApiResponse({ status: 200, description: 'New verification OTP generated and logged' })
   @ApiResponse({ status: 400, description: 'User already verified or deactivated' })
   @ApiResponse({ status: 403, description: 'Forbidden — Verified Admin role required' })
   @ApiResponse({ status: 404, description: 'User not found' })
   async resendVerification(@Param('id', ParseUUIDPipe) id: string) {
     const result = await this.authService.adminResendVerification(id);
     return {
-      message: `Verification link regenerated for ${result.email}`,
+      message: `Verification OTP regenerated for ${result.email}`,
       email: result.email,
-      verificationLink: result.verificationLink,
+      otp: result.otp,
     };
   }
 

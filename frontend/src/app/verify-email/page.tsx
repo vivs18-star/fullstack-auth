@@ -1,50 +1,74 @@
 'use client';
 
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import { FormEvent, Suspense, useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { useAuthStore } from '@/store/auth-store';
 
-function VerifyEmailContent() {
+function VerifyEmailOtpContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
-  const tokenFromUrl = searchParams.get('token') ?? '';
+  const emailFromUrl = searchParams.get('email') ?? '';
 
   const verifyEmail = useAuthStore((s) => s.verifyEmail);
+  const resendVerification = useAuthStore((s) => s.resendVerification);
   const isLoading = useAuthStore((s) => s.isLoading);
   const apiError = useAuthStore((s) => s.error);
   const clearError = useAuthStore((s) => s.clearError);
 
-  const [manualToken, setManualToken] = useState('');
-  const [verified, setVerified] = useState(false);
+  const [email, setEmail] = useState(emailFromUrl);
+  const [otp, setOtp] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
-  const autoTriggered = useRef(false);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
 
   useEffect(() => {
     clearError();
   }, [clearError]);
 
   useEffect(() => {
-    if (tokenFromUrl && !autoTriggered.current) {
-      autoTriggered.current = true;
-      void verifyEmail(tokenFromUrl).then((ok) => {
-        if (ok) {
-          setVerified(true);
-        }
-      });
+    if (emailFromUrl) {
+      setEmail(emailFromUrl);
     }
-  }, [tokenFromUrl, verifyEmail]);
+  }, [emailFromUrl]);
 
-  const handleManualVerify = async (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setValidationError(null);
-    if (!manualToken.trim()) {
-      setValidationError('Please enter your verification token');
+    setResendMessage(null);
+
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setValidationError('Please enter a valid email address');
       return;
     }
-    const ok = await verifyEmail(manualToken.trim());
-    if (ok) {
-      setVerified(true);
+    if (!/^\d{6}$/.test(otp.trim())) {
+      setValidationError('Please enter the 6-digit verification OTP');
+      return;
     }
+
+    const ok = await verifyEmail(trimmedEmail, otp.trim());
+    if (ok) {
+      router.replace('/login?verified=1');
+    }
+  };
+
+  const handleResendOtp = async () => {
+    setValidationError(null);
+    setResendMessage(null);
+
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setValidationError('Enter your email address first to resend the OTP');
+      return;
+    }
+
+    setResending(true);
+    const msg = await resendVerification(trimmedEmail);
+    if (msg) {
+      setResendMessage(msg);
+    }
+    setResending(false);
   };
 
   const errorMessage = validationError ?? apiError;
@@ -52,73 +76,80 @@ function VerifyEmailContent() {
   return (
     <main className="center-screen">
       <div className="card auth-card">
-        <div className="brand-pill">Email Verification</div>
+        <div className="brand-pill">OTP Verification</div>
         <h1>Verify Your Email</h1>
+        <p className="muted">
+          Enter the 6-digit OTP logged in the backend server console to complete
+          your registration.
+        </p>
 
-        {isLoading && (
-          <div style={{ textAlign: 'center', padding: '1.5rem 0' }}>
-            <div className="spinner-dark" />
-            <p className="muted">Verifying your email address...</p>
+        {resendMessage && (
+          <div className="alert alert-success" role="status">
+            {resendMessage}
           </div>
         )}
 
-        {verified && !isLoading && (
-          <div>
-            <div className="alert alert-success">
-              Your email has been verified! Full account access is now unlocked.
-            </div>
-            <div
-              style={{
-                display: 'flex',
-                gap: '0.75rem',
-                marginTop: '1.25rem',
-                flexWrap: 'wrap',
-              }}
-            >
-              <Link href="/dashboard" className="btn btn-primary">
-                Go to Dashboard
-              </Link>
-              <Link href="/login" className="btn btn-secondary">
-                Sign In
-              </Link>
-            </div>
+        {errorMessage && (
+          <div className="alert alert-error" role="alert">
+            {errorMessage}
           </div>
         )}
 
-        {!verified && !isLoading && (
-          <div>
-            <p className="muted">
-              Open the verification link logged on the server or paste the token
-              below.
-            </p>
-
-            {errorMessage && (
-              <div className="alert alert-error" role="alert">
-                {errorMessage}
-              </div>
-            )}
-
-            <form onSubmit={handleManualVerify} noValidate>
-              <div className="form-group">
-                <label htmlFor="token">Verification Token</label>
-                <input
-                  id="token"
-                  type="text"
-                  value={manualToken}
-                  onChange={(e) => setManualToken(e.target.value)}
-                  placeholder="Paste verification token"
-                />
-              </div>
-              <button type="submit" className="btn btn-primary full-width">
-                Verify Email
-              </button>
-            </form>
-
-            <p className="muted" style={{ marginTop: '1.25rem', textAlign: 'center' }}>
-              <Link href="/login">Back to Sign In</Link>
-            </p>
+        <form onSubmit={handleSubmit} noValidate>
+          <div className="form-group">
+            <label htmlFor="email">Email Address</label>
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              disabled={isLoading || resending}
+              required
+            />
           </div>
-        )}
+
+          <div className="form-group">
+            <label htmlFor="otp">6-Digit OTP</label>
+            <input
+              id="otp"
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={otp}
+              onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="Enter 6-digit code"
+              disabled={isLoading || resending}
+              style={{ letterSpacing: '0.25em', fontWeight: 700, textAlign: 'center' }}
+              required
+            />
+          </div>
+
+          <button
+            type="submit"
+            className="btn btn-primary full-width"
+            disabled={isLoading || resending}
+          >
+            {isLoading && <span className="spinner" />}
+            {isLoading ? 'Verifying OTP...' : 'Verify & Complete Registration'}
+          </button>
+        </form>
+
+        <div style={{ marginTop: '1rem', textAlign: 'center' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleResendOtp}
+            disabled={isLoading || resending}
+          >
+            {resending ? 'Sending OTP...' : 'Resend OTP'}
+          </button>
+        </div>
+
+        <p className="muted" style={{ marginTop: '1.1rem', textAlign: 'center' }}>
+          <Link href="/login">Back to Sign In</Link>
+        </p>
       </div>
     </main>
   );
@@ -131,12 +162,12 @@ export default function VerifyEmailPage() {
         <main className="center-screen">
           <div className="card auth-card" style={{ textAlign: 'center' }}>
             <div className="spinner-dark" />
-            <p className="muted">Loading verification...</p>
+            <p className="muted">Loading OTP verification...</p>
           </div>
         </main>
       }
     >
-      <VerifyEmailContent />
+      <VerifyEmailOtpContent />
     </Suspense>
   );
 }

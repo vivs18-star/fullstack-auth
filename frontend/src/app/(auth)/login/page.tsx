@@ -9,6 +9,7 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const registered = searchParams.get('registered') === '1';
+  const verified = searchParams.get('verified') === '1';
   const passwordReset = searchParams.get('reset') === '1';
 
   const login = useAuthStore((s) => s.login);
@@ -54,10 +55,16 @@ function LoginForm() {
         <h1>Welcome Back</h1>
         <p className="muted">Sign in to access your dashboard and profile.</p>
 
+        {verified && (
+          <div className="alert alert-success">
+            Email verified successfully! You can now sign in to your account.
+          </div>
+        )}
+
         {registered && (
           <div className="alert alert-success">
-            Account created! Check the backend console for your verification link,
-            then sign in below.
+            Account created! Enter the 6-digit OTP on the verification page, then
+            sign in below.
           </div>
         )}
 

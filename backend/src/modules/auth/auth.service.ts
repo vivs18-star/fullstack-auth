@@ -11,7 +11,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
-import { createHash, randomBytes, randomUUID } from 'crypto';
+import { createHash, randomBytes, randomInt, randomUUID } from 'crypto';
 import {
   AUTH_REPOSITORY,
   IAuthRepository,
@@ -34,7 +34,7 @@ export interface AuthSessionResult {
 }
 
 const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
+const VERIFICATION_OTP_TTL_MS = 10 * 60 * 1000;
 const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000;
 const BCRYPT_SALT_ROUNDS = 12;
 
@@ -67,7 +67,7 @@ export class AuthService {
       emailVerifiedAt: null,
     });
 
-    await this.sendMockVerificationEmail(createdUser);
+    await this.sendMockVerificationOtp(createdUser);
 
     return toPublicUser(createdUser);
   }
@@ -151,43 +151,12 @@ export class AuthService {
     await this.authRepository.revokeRefreshTokenByHash(tokenHash);
   }
 
-  async verifyEmail(token: string): Promise<PublicUser> {
-    const tokenHash = this.hashToken(token.trim());
-    const record =
-      await this.authRepository.findEmailVerificationTokenByHash(tokenHash);
+  async verifyEmail(emailInput: string, otp: string): Promise<PublicUser> {
+    const email = emailInput.trim().toLowerCase();
+    const user = await this.authRepository.findUserByEmail(email);
 
-    if (
-      !record ||
-      record.usedAt !== null ||
-      record.expiresAt.getTime() <= Date.now()
-    ) {
-      throw new BadRequestException('Invalid or expired verification token');
-    }
-
-    const existingUser = await this.authRepository.findUserById(record.userId);
-    if (!existingUser || existingUser.deletedAt !== null) {
-      throw new BadRequestException('User associated with token no longer exists');
-    }
-    if (!existingUser.isActive) {
-      throw new ForbiddenException('Your account has been deactivated');
-    }
-
-    const updatedUser = await this.authRepository.markUserEmailVerified(
-      record.userId,
-      new Date(),
-    );
-    if (!updatedUser) {
-      throw new BadRequestException('User associated with token no longer exists');
-    }
-
-    await this.authRepository.markEmailVerificationTokenUsed(record.id);
-    return toPublicUser(updatedUser);
-  }
-
-  async resendVerification(userId: string): Promise<void> {
-    const user = await this.authRepository.findUserById(userId);
     if (!user || user.deletedAt !== null) {
-      throw new UnauthorizedException('User not found');
+      throw new BadRequestException('Invalid or expired verification OTP');
     }
     if (!user.isActive) {
       throw new ForbiddenException('Your account has been deactivated');
@@ -196,29 +165,64 @@ export class AuthService {
       throw new BadRequestException('Email address is already verified');
     }
 
-    await this.sendMockVerificationEmail(user);
+    const otpHash = this.hashVerificationOtp(user.id, otp.trim());
+    const record =
+      await this.authRepository.findEmailVerificationTokenByHash(otpHash);
+
+    if (
+      !record ||
+      record.usedAt !== null ||
+      record.expiresAt.getTime() <= Date.now()
+    ) {
+      throw new BadRequestException('Invalid or expired verification OTP');
+    }
+
+    const updatedUser = await this.authRepository.markUserEmailVerified(
+      user.id,
+      new Date(),
+    );
+    if (!updatedUser) {
+      throw new BadRequestException('User associated with OTP no longer exists');
+    }
+
+    await this.authRepository.markEmailVerificationTokenUsed(record.id);
+    return toPublicUser(updatedUser);
+  }
+
+  async resendVerificationByEmail(emailInput: string): Promise<void> {
+    const email = emailInput.trim().toLowerCase();
+    const user = await this.authRepository.findUserByEmail(email);
+
+    if (!user || user.deletedAt !== null || !user.isActive) {
+      return;
+    }
+    if (user.emailVerifiedAt !== null) {
+      throw new BadRequestException('Email address is already verified');
+    }
+
+    await this.sendMockVerificationOtp(user);
   }
 
   async adminResendVerification(
     targetUserId: string,
-  ): Promise<{ email: string; verificationLink: string }> {
+  ): Promise<{ email: string; otp: string }> {
     const user = await this.authRepository.findUserById(targetUserId);
     if (!user || user.deletedAt !== null) {
       throw new NotFoundException('User not found');
     }
     if (!user.isActive) {
       throw new BadRequestException(
-        'Cannot send verification link to a deactivated user',
+        'Cannot send verification OTP to a deactivated user',
       );
     }
     if (user.emailVerifiedAt !== null) {
       throw new BadRequestException('User email is already verified');
     }
 
-    const verificationLink = await this.sendMockVerificationEmail(user);
+    const otp = await this.sendMockVerificationOtp(user);
     return {
       email: user.email,
-      verificationLink,
+      otp,
     };
   }
 
@@ -265,25 +269,20 @@ export class AuthService {
     await this.authRepository.revokeAllUserRefreshTokens(record.userId);
   }
 
-  private async sendMockVerificationEmail(user: UserRecord): Promise<string> {
+  private async sendMockVerificationOtp(user: UserRecord): Promise<string> {
     await this.authRepository.invalidateUserEmailVerificationTokens(user.id);
 
-    const rawToken = randomBytes(32).toString('hex');
+    const otp = randomInt(100000, 1000000).toString();
     await this.authRepository.createEmailVerificationToken({
-      tokenHash: this.hashToken(rawToken),
+      tokenHash: this.hashVerificationOtp(user.id, otp),
       userId: user.id,
-      expiresAt: new Date(Date.now() + VERIFICATION_TTL_MS),
+      expiresAt: new Date(Date.now() + VERIFICATION_OTP_TTL_MS),
     });
 
-    const frontendUrl = this.configService.get<string>(
-      'FRONTEND_URL',
-      'http://localhost:3000',
-    );
-    const verificationLink = `${frontendUrl}/verify-email?token=${rawToken}`;
     this.logger.log(
-      `[MOCK EMAIL] Email verification link for ${user.email}: ${verificationLink}`,
+      `[MOCK EMAIL] Verification OTP for ${user.email}: ${otp} (expires in 10 minutes)`,
     );
-    return verificationLink;
+    return otp;
   }
 
   private async issueSessionTokens(user: UserRecord): Promise<AuthTokens> {
@@ -350,5 +349,9 @@ export class AuthService {
 
   private hashToken(token: string): string {
     return createHash('sha256').update(token).digest('hex');
+  }
+
+  private hashVerificationOtp(userId: string, otp: string): string {
+    return this.hashToken(`${userId}:${otp}`);
   }
 }

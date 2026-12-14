@@ -232,12 +232,22 @@ describe('AuthService', () => {
     logSpy.mockRestore();
   });
 
-  function extractTokenFromLastLog(): string {
+  function extractResetTokenFromLastLog(): string {
     const lastCall = logSpy.mock.calls[logSpy.mock.calls.length - 1];
     const message = String(lastCall?.[0] ?? '');
     const match = message.match(/token=([a-f0-9]+)/);
     if (!match) {
       throw new Error(`Token not found in log message: ${message}`);
+    }
+    return match[1];
+  }
+
+  function extractOtpFromLastLog(): string {
+    const lastCall = logSpy.mock.calls[logSpy.mock.calls.length - 1];
+    const message = String(lastCall?.[0] ?? '');
+    const match = message.match(/:\s*(\d{6})\b/);
+    if (!match) {
+      throw new Error(`OTP not found in log message: ${message}`);
     }
     return match[1];
   }
@@ -355,29 +365,33 @@ describe('AuthService', () => {
     }
   });
 
-  it('verifies user email once, allows admin regeneration when unverified, and invalidates old tokens', async () => {
+  it('verifies user email via 6-digit OTP once, allows admin regeneration, and invalidates old OTPs', async () => {
     const user = await authService.register({
       name: 'Eve',
       email: 'eve@example.com',
       password: 'Password123',
     });
 
-    const firstToken = extractTokenFromLastLog();
+    const firstOtp = extractOtpFromLastLog();
     const resent = await authService.adminResendVerification(user.id);
-    const secondToken = resent.verificationLink.split('token=')[1];
+    const secondOtp = resent.otp;
 
-    // Old token was invalidated when admin regenerated the link
-    await expect(authService.verifyEmail(firstToken)).rejects.toThrow(
-      BadRequestException,
+    if (firstOtp !== secondOtp) {
+      await expect(
+        authService.verifyEmail('eve@example.com', firstOtp),
+      ).rejects.toThrow(BadRequestException);
+    }
+
+    const verifiedUser = await authService.verifyEmail(
+      'eve@example.com',
+      secondOtp,
     );
-
-    const verifiedUser = await authService.verifyEmail(secondToken);
     expect(verifiedUser.isEmailVerified).toBe(true);
     expect(verifiedUser.emailVerifiedAt).toBeInstanceOf(Date);
 
-    await expect(authService.verifyEmail(secondToken)).rejects.toThrow(
-      BadRequestException,
-    );
+    await expect(
+      authService.verifyEmail('eve@example.com', secondOtp),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('resets password via token, revokes active refresh tokens, and rejects token reuse', async () => {
@@ -393,7 +407,7 @@ describe('AuthService', () => {
     );
 
     await authService.forgotPassword('frank@example.com');
-    const resetToken = extractTokenFromLastLog();
+    const resetToken = extractResetTokenFromLastLog();
 
     await authService.resetPassword(resetToken, 'NewPassword1');
 

@@ -60,9 +60,9 @@ export default function AdminUsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
-  const [sharedLink, setSharedLink] = useState<{
+  const [sharedOtp, setSharedOtp] = useState<{
     email: string;
-    url: string;
+    otp: string;
   } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<UserProfile | null>(null);
 
@@ -128,22 +128,22 @@ export default function AdminUsersPage() {
     setBusyUserId(target.id);
     setError(null);
     setActionMessage(null);
-    setSharedLink(null);
+    setSharedOtp(null);
 
     try {
       const data = await apiRequest<{
         message: string;
         email: string;
-        verificationLink: string;
+        otp: string;
       }>(`/users/${target.id}/resend-verification`, { method: 'POST' });
 
       setActionMessage(data.message);
-      setSharedLink({ email: data.email, url: data.verificationLink });
+      setSharedOtp({ email: data.email, otp: data.otp });
     } catch (err) {
       setError(
         err instanceof ApiError
           ? err.message
-          : 'Failed to regenerate verification link',
+          : 'Failed to regenerate verification OTP',
       );
     } finally {
       setBusyUserId(null);
@@ -197,12 +197,10 @@ export default function AdminUsersPage() {
         </div>
       )}
 
-      {sharedLink && (
-        <div className="alert alert-success" style={{ wordBreak: 'break-all' }}>
-          <strong>Verification Link for {sharedLink.email}:</strong>{' '}
-          <a href={sharedLink.url} target="_blank" rel="noreferrer">
-            {sharedLink.url}
-          </a>
+      {sharedOtp && (
+        <div className="alert alert-success">
+          <strong>Verification OTP for {sharedOtp.email}:</strong>{' '}
+          <code style={{ fontWeight: 700, fontSize: '1.05rem' }}>{sharedOtp.otp}</code>
         </div>
       )}
 
@@ -286,8 +284,8 @@ export default function AdminUsersPage() {
                             className="icon-btn icon-btn-primary"
                             disabled={isBusy}
                             onClick={() => handleResendVerification(u)}
-                            data-tooltip="Reshare verification link"
-                            aria-label="Reshare verification link"
+                            data-tooltip="Reshare verification OTP"
+                            aria-label="Reshare verification OTP"
                           >
                             <MailSendIcon />
                           </button>

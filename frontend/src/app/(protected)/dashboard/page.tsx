@@ -12,10 +12,13 @@ export default function DashboardPage() {
   const [resending, setResending] = useState(false);
 
   const handleResend = async () => {
+    if (!user?.email) {
+      return;
+    }
     setResending(true);
     setResendStatus(null);
-    const msg = await resendVerification();
-    setResendStatus(msg ?? 'Could not resend verification link.');
+    const msg = await resendVerification(user.email);
+    setResendStatus(msg ?? 'Could not resend verification OTP.');
     setResending(false);
   };
 
@@ -44,18 +47,26 @@ export default function DashboardPage() {
                 Email Not Verified — Limited Access Active
               </strong>
               <p className="muted" style={{ marginTop: '0.2rem' }}>
-                Verify your email via the link logged in the backend console to
-                unlock all account features.
+                Enter your 6-digit verification OTP to unlock all account
+                features.
               </p>
             </div>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleResend}
-              disabled={resending}
-            >
-              {resending ? 'Sending...' : 'Resend Verification Link'}
-            </button>
+            <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleResend}
+                disabled={resending}
+              >
+                {resending ? 'Sending...' : 'Resend OTP'}
+              </button>
+              <Link
+                href={`/verify-email?email=${encodeURIComponent(user?.email ?? '')}`}
+                className="btn btn-primary"
+              >
+                Enter OTP
+              </Link>
+            </div>
           </div>
           {resendStatus && (
             <p
@@ -99,7 +110,7 @@ export default function DashboardPage() {
           <div className="stat-value">Role: {user?.role}</div>
           <p className="muted">
             {user?.role === 'ADMIN'
-              ? 'Manage user status, verification links, and access across the system.'
+              ? 'Manage user status, verification OTPs, and access across the system.'
               : 'Admin users can manage accounts in the user directory.'}
           </p>
           <div style={{ marginTop: '1rem' }}>

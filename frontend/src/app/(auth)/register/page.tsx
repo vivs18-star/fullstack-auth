@@ -63,7 +63,9 @@ export default function RegisterPage() {
 
     const ok = await register(name.trim(), email.trim(), password);
     if (ok) {
-      router.replace('/login?registered=1');
+      router.replace(
+        `/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`,
+      );
     }
   };
 
@@ -73,8 +75,8 @@ export default function RegisterPage() {
         <div className="brand-pill">New Account</div>
         <h1>Create Account</h1>
         <p className="muted">
-          Register with your details. A verification link will be logged on the
-          server.
+          Register with your details, then enter the 6-digit OTP to verify your
+          email.
         </p>
 
         {apiError && (
