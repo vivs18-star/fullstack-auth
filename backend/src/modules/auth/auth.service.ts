@@ -4,7 +4,6 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
-  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -16,6 +15,7 @@ import {
   AUTH_REPOSITORY,
   IAuthRepository,
 } from '../../domain/repositories/auth.repository.interface';
+import { MailService } from '../../infrastructure/mail/mail.service';
 import {
   AuthTokens,
   JwtPayload,
@@ -40,14 +40,13 @@ const BCRYPT_SALT_ROUNDS = 12;
 
 @Injectable()
 export class AuthService {
-  private readonly logger = new Logger(AuthService.name);
-
   constructor(
     @Inject(AUTH_REPOSITORY)
     private readonly authRepository: IAuthRepository,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly loginRateLimitService: LoginRateLimitService,
+    private readonly mailService: MailService,
   ) {}
 
   async register(dto: RegisterDto): Promise<PublicUser> {
@@ -247,7 +246,7 @@ export class AuthService {
       'http://localhost:3000',
     );
     const resetLink = `${frontendUrl}/reset-password?token=${rawToken}`;
-    this.logger.log(`[MOCK EMAIL] Password reset link for ${user.email}: ${resetLink}`);
+    await this.mailService.sendPasswordResetLink(user.email, resetLink);
   }
 
   async resetPassword(token: string, newPassword: string): Promise<void> {
@@ -279,9 +278,7 @@ export class AuthService {
       expiresAt: new Date(Date.now() + VERIFICATION_OTP_TTL_MS),
     });
 
-    this.logger.log(
-      `[MOCK EMAIL] Verification OTP for ${user.email}: ${otp} (expires in 10 minutes)`,
-    );
+    await this.mailService.sendVerificationOtp(user.email, otp);
     return otp;
   }
 

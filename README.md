@@ -105,6 +105,8 @@ Requires **Node.js 20+** and **PostgreSQL 14+**.
 | `COOKIE_SECURE` | Set `true` over HTTPS in production | `false` |
 | `LOGIN_RATE_LIMIT_MAX_ATTEMPTS` | Failed login threshold before `429` | `5` |
 | `LOGIN_RATE_LIMIT_WINDOW_MS` | Rate-limit window in milliseconds | `900000` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` | Optional SMTP server settings for real email delivery | `smtp.gmail.com`, `587`, `false` |
+| `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Optional SMTP auth credentials & sender address (falls back to console logs if unset) | *(empty)* |
 
 ### Frontend (`frontend/.env.local`)
 | Variable | Description | Default |

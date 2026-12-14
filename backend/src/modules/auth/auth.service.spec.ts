@@ -23,6 +23,7 @@ import {
   UserRecord,
   UserRole,
 } from '../../domain/types/auth.types';
+import { MailService } from '../../infrastructure/mail/mail.service';
 import { AuthService } from './auth.service';
 import { LoginRateLimitService } from './login-rate-limit.service';
 
@@ -219,12 +220,14 @@ describe('AuthService', () => {
     });
     const jwtService = new JwtService({});
     const rateLimiter = new LoginRateLimitService(configService);
+    const mailService = new MailService(configService);
 
     authService = new AuthService(
       repository,
       jwtService,
       configService,
       rateLimiter,
+      mailService,
     );
   });
 
